@@ -493,6 +493,13 @@ lsp_resolve_command                          trusted            project_host bin
 lsp_resolve_completion                       trusted            project_host bindings async
 lsp_restart                                  trusted            project_host bindings async
 lsp_restart_named                            trusted            desktop      bindings async
+lsp_rust_expand_macro                        trusted            project_host bindings async
+lsp_rust_external_docs                       trusted            project_host bindings async
+lsp_rust_join_lines                          trusted            project_host bindings async
+lsp_rust_move_item                           trusted            project_host bindings async
+lsp_rust_open_cargo_toml                     trusted            project_host bindings async
+lsp_rust_parent_module                       trusted            project_host bindings async
+lsp_rust_workspace_command                   trusted            project_host bindings async
 lsp_semantic_tokens                          trusted            project_host bindings async
 lsp_servers                                  always             project_host bindings sync
 lsp_signature_help                           trusted            project_host bindings async

@@ -180,7 +180,8 @@ import {
 import type { DocModel } from "./model/document";
 import { structure } from "@/editor/structure";
 import { tx } from "@/platform/i18n";
-import { lspRequest } from "@/editor/lsp/lsp";
+import { docOf, lspRequest } from "@/editor/lsp/lsp";
+import { rustJoinLines, rustMoveItem } from "@/editor/lsp/rustCommands";
 import { readFileLines, withDocument } from "@/editor/lsp/files";
 import { pathToCopy } from "@/platform/copyPath";
 import { shortcutLabel } from "@/platform/keymap";
@@ -476,8 +477,24 @@ function queueEdit(slot: EditorSlot, step: () => Promise<unknown>) {
   return next;
 }
 
-/** Move Statement: the Lezer tree where there is one, else the tree-sitter structure, else the line. */
+/**
+ * Move Statement: in Rust, rust-analyzer's Move Item (whole functions, impls, match arms…);
+ * elsewhere, or where it has nothing to move, the Lezer tree where there is one, else the
+ * tree-sitter structure, else the line.
+ */
 function moveStatement(view: EditorView, slot: EditorSlot, up: boolean) {
+  if (docOf(view)?.language === "rust" && view.state.selection.ranges.length === 1) {
+    void queueEdit(slot, async () => {
+      const v = slot.view;
+      if (!v || (await rustMoveItem(v, up))) return;
+      if (slot.view === v) moveStatementLocally(v, slot, up);
+    });
+    return true;
+  }
+  return moveStatementLocally(view, slot, up);
+}
+
+function moveStatementLocally(view: EditorView, slot: EditorSlot, up: boolean) {
   const sel = view.state.selection;
   if (hasLezerTree(view.state) || sel.ranges.length > 1 || !sel.main.empty) {
     return up ? moveStatementUp(view) : moveStatementDown(view);
@@ -1529,7 +1546,12 @@ export function registerEditorActions(): () => void {
         return view ? isStickySelection(view.state) : false;
       },
     }),
-    edit("code.joinLines", "Join Lines", (v) => joinLines(v)),
+    edit("code.joinLines", "Join Lines", (v) => {
+      if (docOf(v)?.language !== "rust") return joinLines(v);
+      // rust-analyzer joins as Rust reads; the editor's own Join Lines where it doesn't serve the file.
+      void rustJoinLines(v).then((handled) => handled || joinLines(v));
+      return true;
+    }),
     edit("code.toggleCase", "Toggle Case", (v) => toggleCase(v), { keywords: ["upper", "lower"] }),
     edit("code.transpose", "Transpose", (v) => transpose(v), { category: "Editor Actions" }),
     edit("code.cycleCase", "Cycle Identifier Case", (v) => cycleCase(v, editorPrefs().smartKeys.cycleCase), {

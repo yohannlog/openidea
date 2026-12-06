@@ -37,6 +37,7 @@ mod plugin_requests;
 mod pull;
 mod razor;
 mod roslyn;
+mod rust_analyzer;
 mod scope;
 mod server;
 mod source_actions;

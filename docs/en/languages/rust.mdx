@@ -22,6 +22,21 @@ If rust-analyzer is missing, OpenIDEA shows a **rust-analyzer is not installed**
 
 `~/.cargo/bin/rust-analyzer` is a rustup proxy that fails when the active toolchain lacks the component. In that case the IDE uses the newest installed toolchain that has rust-analyzer; if none has it, the server counts as missing and you get the install offer.
 
+### rust-analyzer commands
+
+These actions use rust-analyzer's own requests. Find them with **Find Action** (`⇧⌘A` / `Ctrl+Shift+A`); the Rust-only ones are listed in Rust files.
+
+| Action                                    | What it does                                                                                                    |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| **Show Macro Expansion**                  | Shows the macro call at the caret expanded recursively, in a popup.                                             |
+| **Parent Module**                         | Opens the `mod` item that declares the current file or module. A file declared in several places offers a list. |
+| **Open Cargo.toml**                       | Opens the manifest of the package that owns the file.                                                           |
+| **Open External Documentation**           | Opens the item's page on docs.rs or doc.rust-lang.org in the browser.                                           |
+| **Reload Cargo Workspace**                | Re-reads `Cargo.toml` and `cargo metadata`, for example after editing dependencies outside the IDE.             |
+| **Rebuild Build Scripts and Proc Macros** | Runs build scripts and rebuilds proc macros again, for example after they changed.                              |
+
+In Rust files, **Join Lines** (`⌃⇧J` / `Ctrl+Shift+J`) and **Move Statement Up/Down** (`⇧⌘↑` `⇧⌘↓` / `Ctrl+Shift+↑` `Ctrl+Shift+↓`) also use rust-analyzer: Join Lines merges `use` trees and drops braces or a trailing comma where Rust allows, and Move Statement moves a whole function, `impl`, match arm or field. Where rust-analyzer does not serve the file, or has nothing to move at the caret, the editor's own Join Lines and Move Statement run.
+
 ## Setup
 
 **Settings › Languages & Frameworks › Rust** has these options:
@@ -76,5 +91,5 @@ Rust debugging uses CodeLLDB. If it is missing when you start a debug session, O
 ## Limitations
 
 - CodeLLDB publishes no Windows ARM64 build, so the IDE cannot install it there.
-- rust-analyzer's own extension commands, such as Expand Macro or View Syntax Tree, are not available as IDE actions.
+- rust-analyzer's debugging views (View Syntax Tree, View HIR/MIR, View Crate Graph) and Structural Search and Replace are not available as IDE actions.
 - The profiler supports `cargo run` only on Linux (with `perf`). See [Profiler](/en/guide/profiler).

@@ -9583,6 +9583,82 @@ async fn switch_source_header_asks_clangd_and_only_clangd() {
     h.mgr.shutdown_all().await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn rust_analyzer_requests_go_to_rust_analyzer_only() {
+    let h = harness_for("rust", "rs", &[("rust-analyzer", incremental_caps())], &[]);
+    let (doc, path) = h.open("lib.rs", "mod a;\nfn f() { vec![1]; }\n");
+    h.wait_status("rust-analyzer", ServerStatus::Ready).await;
+    let s = h.launcher.state("rust-analyzer");
+    let at = json!({ "textDocument": { "uri": uri_of(&path) }, "position": { "line": 1, "character": 10 } });
+    let zero = json!({ "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 0 } });
+
+    s.respond("rust-analyzer/expandMacro", json!({ "name": "vec!", "expansion": "<[_]>::into_vec(box [1])" }));
+    let expanded = h.mgr.rust_expand_macro(doc, Pos::new(1, 10), CancellationToken::new()).await.unwrap().unwrap();
+    assert_eq!((expanded.name.as_str(), expanded.expansion.as_str()), ("vec!", "<[_]>::into_vec(box [1])"));
+    assert_eq!(s.requested("rust-analyzer/expandMacro"), vec![at.clone()]);
+    // Not in a macro call: rust-analyzer answers null, which is the user's input to fix.
+    s.respond("rust-analyzer/expandMacro", Value::Null);
+    let e = h.mgr.rust_expand_macro(doc, Pos::new(0, 0), CancellationToken::new()).await.unwrap_err();
+    assert_eq!(e.kind, ide_core::error::ErrorKind::InvalidInput);
+
+    let main = h.root.join("main.rs");
+    s.respond("experimental/parentModule", json!([{ "uri": uri_of(&main), "range": zero }]));
+    let parents = h.mgr.rust_parent_module(doc, Pos::new(1, 10), CancellationToken::new()).await.unwrap().unwrap();
+    assert_eq!(parents.len(), 1);
+    assert_eq!(parents[0].path.to_path_buf(), main);
+    assert_eq!(s.requested("experimental/parentModule"), vec![at]);
+
+    let manifest = h.root.join("Cargo.toml");
+    s.respond("experimental/openCargoToml", json!({ "uri": uri_of(&manifest), "range": zero }));
+    let found = h.mgr.rust_open_cargo_toml(doc, CancellationToken::new()).await.unwrap().unwrap();
+    assert_eq!(found.path.to_path_buf(), manifest);
+    assert_eq!(s.requested("experimental/openCargoToml"), vec![json!({ "textDocument": { "uri": uri_of(&path) } })]);
+
+    s.respond("experimental/externalDocs", json!("https://doc.rust-lang.org/std/macro.vec.html"));
+    let url = h.mgr.rust_external_docs(doc, Pos::new(1, 10), CancellationToken::new()).await.unwrap();
+    assert_eq!(url.as_deref(), Some("https://doc.rust-lang.org/std/macro.vec.html"));
+
+    let joined = json!([{
+        "range": { "start": { "line": 0, "character": 6 }, "end": { "line": 1, "character": 0 } },
+        "newText": " ",
+    }]);
+    s.respond("experimental/joinLines", joined);
+    let caret = ide_core::Range::new(Pos::new(0, 0), Pos::new(0, 0));
+    let edits = h.mgr.rust_join_lines(doc, vec![caret], CancellationToken::new()).await.unwrap().unwrap();
+    assert_eq!(edits.len(), 1);
+    assert_eq!(edits[0].new_text, " ");
+    assert_eq!(s.requested("experimental/joinLines")[0]["ranges"], json!([zero]));
+
+    // Move Item marks the caret with a snippet tab stop.
+    s.respond("experimental/moveItem", json!([{ "range": zero, "newText": "$0fn f() {}\n", "insertTextFormat": 2 }]));
+    let moved = h.mgr.rust_move_item(doc, caret, true, CancellationToken::new()).await.unwrap().unwrap();
+    assert_eq!(moved.edits[0].new_text, "fn f() {}\n");
+    assert_eq!(moved.caret, Some(ide_lsp::types::EditCaret { edit: 0, offset: 0 }));
+    assert_eq!(s.requested("experimental/moveItem")[0]["direction"], json!("Up"));
+
+    s.respond("rust-analyzer/reloadWorkspace", Value::Null);
+    assert!(h.mgr.rust_workspace_command(doc, true, CancellationToken::new()).await.unwrap());
+    assert_eq!(s.requested("rust-analyzer/reloadWorkspace").len(), 1);
+    s.respond("rust-analyzer/rebuildProcMacros", Value::Null);
+    assert!(h.mgr.rust_workspace_command(doc, false, CancellationToken::new()).await.unwrap());
+    assert_eq!(s.requested("rust-analyzer/rebuildProcMacros").len(), 1);
+    h.mgr.shutdown_all().await;
+
+    // Another server is never sent rust-analyzer's requests; the editor falls back.
+    let h = harness_for("rust", "rs", &[("mock", incremental_caps())], &[]);
+    let (doc, _) = h.open("lib.rs", "fn f() {}\n");
+    h.wait_status("mock", ServerStatus::Ready).await;
+    let caret = ide_core::Range::new(Pos::new(0, 0), Pos::new(0, 0));
+    assert!(h.mgr.rust_expand_macro(doc, Pos::new(0, 0), CancellationToken::new()).await.unwrap().is_none());
+    assert!(h.mgr.rust_join_lines(doc, vec![caret], CancellationToken::new()).await.unwrap().is_none());
+    assert!(h.mgr.rust_move_item(doc, caret, false, CancellationToken::new()).await.unwrap().is_none());
+    assert!(!h.mgr.rust_workspace_command(doc, true, CancellationToken::new()).await.unwrap());
+    let mock = h.launcher.state("mock");
+    assert!(mock.requested("rust-analyzer/expandMacro").is_empty());
+    assert!(mock.requested("experimental/joinLines").is_empty());
+    h.mgr.shutdown_all().await;
+}
+
 /// C-family files go to sourcekit-lsp in an Xcode project with a BSP config (`buildServer.json`),
 /// which hands them to clangd with the build's flags; elsewhere, and when sourcekit-lsp is missing,
 /// to plain clangd. Uses the shipped language definitions.

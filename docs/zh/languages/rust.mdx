@@ -22,6 +22,21 @@ rust-analyzer 加载项目期间暂时无法回答跳转请求。OpenIDEA 会等
 
 `~/.cargo/bin/rust-analyzer` 是 rustup 的代理程序，当前工具链没有该组件时会启动失败。这种情况下 IDE 会改用已安装工具链中最新的、带有 rust-analyzer 的那个；如果都没有，就视为未安装并提示安装。
 
+### rust-analyzer 命令
+
+以下操作使用 rust-analyzer 自己的请求。可以通过 **查找操作**（`⇧⌘A` / `Ctrl+Shift+A`）找到它们；仅适用于 Rust 的操作只在 Rust 文件中列出。
+
+| 操作                         | 作用                                                                   |
+| ---------------------------- | ---------------------------------------------------------------------- |
+| **显示宏展开**               | 在弹窗中显示光标处宏调用的递归展开结果。                               |
+| **父模块**                   | 打开声明当前文件或模块的 `mod` 项。文件在多处声明时会列出供选择。      |
+| **打开 Cargo.toml**          | 打开拥有该文件的包的清单文件。                                         |
+| **打开外部文档**             | 在浏览器中打开该项在 docs.rs 或 doc.rust-lang.org 上的页面。           |
+| **重新加载 Cargo 工作区**    | 重新读取 `Cargo.toml` 和 `cargo metadata`，例如在 IDE 外修改依赖之后。 |
+| **重新构建构建脚本和过程宏** | 重新运行构建脚本并重新构建过程宏，例如在它们改动之后。                 |
+
+在 Rust 文件中，**合并行**（`⌃⇧J` / `Ctrl+Shift+J`）和 **上移/下移语句**（`⇧⌘↑` `⇧⌘↓` / `Ctrl+Shift+↑` `Ctrl+Shift+↓`）也使用 rust-analyzer：合并行会在 Rust 允许时合并 `use` 树、去掉花括号或末尾逗号；移动语句会移动整个函数、`impl`、match 分支或字段。rust-analyzer 未服务该文件，或光标处没有可移动的项时，使用编辑器自身的合并行和移动语句。
+
 ## 环境配置
 
 **设置 › 语言和框架 › Rust** 提供以下选项：
@@ -76,5 +91,5 @@ Rust 调试使用 CodeLLDB。开始调试时如果缺少 CodeLLDB，OpenIDEA 会
 ## 限制
 
 - CodeLLDB 没有发布 Windows ARM64 版本，IDE 无法在该平台上安装它。
-- rust-analyzer 自己的扩展命令（如 Expand Macro、View Syntax Tree）没有作为 IDE 操作提供。
+- rust-analyzer 的调试视图（View Syntax Tree、View HIR/MIR、View Crate Graph）和结构化搜索替换没有作为 IDE 操作提供。
 - 性能分析器只在 Linux 上（借助 `perf`）支持 `cargo run`。见[性能分析](/zh/guide/profiler)。

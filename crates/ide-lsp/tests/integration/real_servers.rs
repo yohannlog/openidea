@@ -695,6 +695,79 @@ async fn rust_analyzer_end_to_end() {
     assert_eq!(last_status(&events, "rust-analyzer").unwrap().0, ServerStatus::Stopped);
 }
 
+/// rust-analyzer's own requests against the real server: Expand Macro, Parent Module, Open
+/// Cargo.toml, Join Lines and Move Item, whose moved source must keep its backslashes and `$`.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires rust-analyzer"]
+async fn rust_analyzer_commands_end_to_end() {
+    const LIB_RS: &str =
+        "mod util;\n\nfn first() {\n    println!(\"a\\n{}\", 1);\n}\n\nfn second() {\n    let v = vec![1, 2];\n}\n";
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    std::fs::write(root.join("Cargo.toml"), "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n")
+        .unwrap();
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    let lib = root.join("src/lib.rs");
+    let util = root.join("src/util.rs");
+    std::fs::write(&lib, LIB_RS).unwrap();
+    std::fs::write(&util, "pub fn f() {}\n").unwrap();
+
+    let mut rust = LanguageRegistry::load(None).unwrap().get(&LanguageId::new("rust")).unwrap();
+    if let Ok(bin) = std::env::var("OPENIDEA_TEST_RUST_ANALYZER") {
+        rust.language_servers[0].command = bin;
+    }
+    let (mgr, events) = manager(&root, LanguageRegistry::from_configs(vec![rust]));
+    let doc = DocId::next();
+    mgr.did_open(doc, &lib, &LanguageId::new("rust"), 1, LIB_RS);
+    let util_doc = DocId::next();
+    mgr.did_open(util_doc, &util, &LanguageId::new("rust"), 1, "pub fn f() {}\n");
+    retry("rust-analyzer ready", Duration::from_secs(60), || {
+        let s = last_status(&events, "rust-analyzer");
+        if let Some((ServerStatus::Crashed | ServerStatus::Missing | ServerStatus::Misconfigured, msg)) = &s {
+            panic!("rust-analyzer failed: {msg:?}");
+        }
+        async move { matches!(s, Some((ServerStatus::Ready | ServerStatus::Busy, _))).then_some(()) }
+    })
+    .await;
+
+    // `vec![1, 2]` on line 7.
+    let expanded = retry("expand macro", Duration::from_secs(120), || {
+        let mgr = mgr.clone();
+        async move { mgr.rust_expand_macro(doc, Pos::new(7, 13), Default::default()).await.ok().flatten() }
+    })
+    .await;
+    assert_eq!(expanded.name, "vec!");
+    assert!(!expanded.expansion.is_empty());
+
+    let parents = retry("parent module", Duration::from_secs(60), || {
+        let mgr = mgr.clone();
+        async move { mgr.rust_parent_module(util_doc, Pos::new(0, 7), Default::default()).await.ok().flatten() }
+    })
+    .await;
+    assert!(parents[0].path.ends_with("src/lib.rs"), "{:?}", parents[0].path);
+    assert_eq!(parents[0].range.start.line, 0);
+
+    let manifest = mgr.rust_open_cargo_toml(doc, Default::default()).await.unwrap().unwrap();
+    assert!(
+        manifest.path.ends_with("Cargo.toml") && manifest.path.parent().unwrap().ends_with(root.file_name().unwrap())
+    );
+
+    // Join `fn second() {` with the line after it.
+    let edits =
+        mgr.rust_join_lines(doc, vec![Range::point(Pos::new(6, 5))], Default::default()).await.unwrap().unwrap();
+    assert!(!edits.is_empty());
+
+    // Move `second` above `first`: the edits rebuild both functions as they were written.
+    let moved = mgr.rust_move_item(doc, Range::point(Pos::new(6, 4)), true, Default::default()).await.unwrap().unwrap();
+    assert!(!moved.edits.is_empty());
+    let text: String = moved.edits.iter().map(|e| e.new_text.as_str()).collect();
+    assert!(text.contains("println!(\"a\\n{}\", 1);"), "{text}");
+    assert!(!text.contains("$0"), "{text}");
+    assert!(moved.caret.is_some());
+
+    tokio::time::timeout(Duration::from_secs(10), mgr.shutdown_all()).await.unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "requires typescript-language-server"]
 async fn typescript_language_server_end_to_end() {

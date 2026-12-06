@@ -6324,7 +6324,7 @@
   "Refresh Pull Request": "重新整理 Pull Request",
   "Refresh Timeline": "重新整理時間線",
   "Show Macro Expansion": "顯示巨集展開",
-  "Macro expansion is shown in C, C++ and Objective-C files": "巨集展開僅適用於 C、C++ 和 Objective-C 檔案",
+  "Macro expansion is shown in C, C++, Objective-C and Rust files": "巨集展開僅適用於 C、C++、Objective-C 和 Rust 檔案",
   "No macro to expand at the caret": "游標處沒有可展開的巨集",
   "Check for new timeline events": "檢查新的時間線事件",
   "View Pull Request in Browser": "在瀏覽器中檢視 Pull Request",

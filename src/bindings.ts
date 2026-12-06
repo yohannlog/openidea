@@ -1328,6 +1328,60 @@ export const commands = {
 	lspRestart: (server: ServerId) => typedError<null, IdeError>(__TAURI_INVOKE("lsp_restart", { server })),
 	/**  Restarts the language servers named `name` in every open project (after a tool update). */
 	lspRestartNamed: (name: string) => typedError<null, IdeError>(__TAURI_INVOKE("lsp_restart_named", { name })),
+	/**
+	 *  The recursive expansion of the Rust macro call at `pos`; `None` when rust-analyzer does
+	 *  not serve the document. Cancel with `cancel_request(request)`.
+	 */
+	lspRustExpandMacro: (request: RequestId, doc: DocId, pos: Pos) => typedError<{
+	/**  The macro as rust-analyzer names it, e.g. `vec!`. */
+	name: string,
+	/**  The expanded Rust source. */
+	expansion: string,
+} | null, IdeError>(__TAURI_INVOKE("lsp_rust_expand_macro", { request, doc, pos })),
+	/**
+	 *  The documentation page (docs.rs, doc.rust-lang.org) of the Rust item at `pos`; `None`
+	 *  without rust-analyzer or a page. Cancel with `cancel_request(request)`.
+	 */
+	lspRustExternalDocs: (request: RequestId, doc: DocId, pos: Pos) => typedError<string | null, IdeError>(__TAURI_INVOKE("lsp_rust_external_docs", { request, doc, pos })),
+	/**
+	 *  rust-analyzer's edits joining the lines of each range; `None` when it does not serve the
+	 *  document. Cancel with `cancel_request(request)`.
+	 */
+	lspRustJoinLines: (request: RequestId, doc: DocId, ranges: Range[]) => typedError<TextEdit[] | null, IdeError>(__TAURI_INVOKE("lsp_rust_join_lines", { request, doc, ranges })),
+	/**
+	 *  rust-analyzer's edits moving the item at `range` up or down, with the caret's place; no
+	 *  edits when nothing moves there, `None` when it does not serve the document. Cancel with
+	 *  `cancel_request(request)`.
+	 */
+	lspRustMoveItem: (request: RequestId, doc: DocId, range: Range, up: boolean) => typedError<{
+	edits: TextEdit[],
+	caret: EditCaret | null,
+} | null, IdeError>(__TAURI_INVOKE("lsp_rust_move_item", { request, doc, range, up })),
+	/**
+	 *  The `Cargo.toml` of the package owning the Rust document; `None` without rust-analyzer or
+	 *  a manifest. Cancel with `cancel_request(request)`.
+	 */
+	lspRustOpenCargoToml: (request: RequestId, doc: DocId) => typedError<{
+	/**
+	 *  File path; for virtual targets the URI itself (equal to `uri`), which
+	 *  the UI opens as a read-only virtual document.
+	 */
+	path: IpcPath,
+	range: Range,
+	/**  Set for non-`file:` targets, e.g. `jdt://contents/…`. */
+	uri?: string | null,
+} | null, IdeError>(__TAURI_INVOKE("lsp_rust_open_cargo_toml", { request, doc })),
+	/**
+	 *  The modules declaring the Rust file or item at `pos`; `None` when rust-analyzer does not
+	 *  serve the document. Cancel with `cancel_request(request)`.
+	 */
+	lspRustParentModule: (request: RequestId, doc: DocId, pos: Pos) => typedError<Location[] | null, IdeError>(__TAURI_INVOKE("lsp_rust_parent_module", { request, doc, pos })),
+	/**
+	 *  Asks the rust-analyzer serving the document to reload its Cargo workspace (`reload`) or to
+	 *  rebuild build scripts and proc macros; `false` when none serves it. Cancel with
+	 *  `cancel_request(request)`.
+	 */
+	lspRustWorkspaceCommand: (request: RequestId, doc: DocId, reload: boolean) => typedError<boolean, IdeError>(__TAURI_INVOKE("lsp_rust_workspace_command", { request, doc, reload })),
 	lspSemanticTokens: (doc: DocId) => typedError<{
 	/**  Flattened `[line, col, len, typeIdx, modifierBits]` quintuples (absolute). */
 	data: number[],
@@ -9244,6 +9298,12 @@ export type DynamicItem = {
 	checked?: boolean | null,
 };
 
+/**  A caret inside the text an edit inserts: `offset` UTF-16 units into `edits[edit].new_text`. */
+export type EditCaret = {
+	edit: number,
+	offset: number,
+};
+
 export type EditableArgument = {
 	name: string,
 	documentation: string | null,
@@ -9695,6 +9755,14 @@ export type ExceptionFilter = {
 };
 
 export type ExecutionEvent = { type: "started"; index: number } | { type: "completed"; index: number; outcome: DbStatementOutcome } | { type: "done"; error: IdeError | null };
+
+/**  A Rust macro call expanded recursively by rust-analyzer. */
+export type ExpandedMacro = {
+	/**  The macro as rust-analyzer names it, e.g. `vec!`. */
+	name: string,
+	/**  The expanded Rust source. */
+	expansion: string,
+};
 
 /**  Result of `expression_at` (Extract Variable / Introduce … fallback). */
 export type ExpressionAt = {
@@ -12004,6 +12072,12 @@ export type IssueLink = {
 	pattern?: string,
 	/**  Link with `$0` (whole match) / `$1`… (groups) placeholders. */
 	link?: string,
+};
+
+/**  Edits to one document and where the caret goes after them. */
+export type ItemEdits = {
+	edits: TextEdit[],
+	caret: EditCaret | null,
 };
 
 /**  Result of `java/buildWorkspace` (jdtls `BuildWorkspaceStatus`). */

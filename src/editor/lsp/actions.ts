@@ -24,6 +24,7 @@ import { triggerSignatureHelp } from "./signature";
 import { quickDefinition, quickDocumentation } from "./hover";
 import { expressionTypeInfo } from "./typeInfo";
 import { showMacroExpansion } from "./macroExpansion";
+import { gotoParentModule, openCargoToml, openExternalDocs, RUST_WHEN, rustWorkspaceCommand } from "./rustCommands";
 import { gotoHighlightedUsage, gotoTargets, highlightUsages } from "./navigation";
 import { gotoDiagnostic, showErrorDescription } from "./diagnostics";
 import { applyKindSilently, applyQuickFix, runKindAction, showIntentions } from "./intentions";
@@ -49,6 +50,7 @@ import { tx } from "@/platform/i18n";
 
 /** Editor actions apply to the active text editor unless a tool window or popup owns the keyboard. */
 export const EDITOR_WHEN = "textEditorActive && (editorFocus || !toolWindowFocus)";
+const RUST_EDITOR_WHEN = `${EDITOR_WHEN} && ${RUST_WHEN}`;
 
 /**
  * Languages whose servers (or, for Python, the editor itself) offer Generate (constructors,
@@ -606,8 +608,31 @@ export function registerLspActions(): () => void {
       keywords: ["type of expression", "show type"],
     }),
     editorAction("code.showMacroExpansion", "Show Macro Expansion", "View", showMacroExpansion, {
-      keywords: ["macro", "preprocessor", "#define", "expand"],
+      keywords: ["macro", "preprocessor", "#define", "expand", "expand macro recursively"],
     }),
+    editorAction("rust.parentModule", "Parent Module", "Navigate", gotoParentModule, {
+      when: RUST_EDITOR_WHEN,
+      keywords: ["go to parent module", "mod", "rust-analyzer"],
+    }),
+    editorAction("rust.openCargoToml", "Open Cargo.toml", "Navigate", openCargoToml, {
+      when: RUST_EDITOR_WHEN,
+      keywords: ["manifest", "cargo", "rust-analyzer"],
+    }),
+    editorAction("rust.openExternalDocs", "Open External Documentation", "View", openExternalDocs, {
+      when: RUST_EDITOR_WHEN,
+      keywords: ["docs.rs", "rustdoc", "browser", "rust-analyzer"],
+    }),
+    editorAction("rust.reloadWorkspace", "Reload Cargo Workspace", "Tools", (v) => rustWorkspaceCommand(v, true), {
+      when: RUST_EDITOR_WHEN,
+      keywords: ["cargo metadata", "refresh", "rust-analyzer"],
+    }),
+    editorAction(
+      "rust.rebuildProcMacros",
+      "Rebuild Build Scripts and Proc Macros",
+      "Tools",
+      (v) => rustWorkspaceCommand(v, false),
+      { when: RUST_EDITOR_WHEN, keywords: ["proc-macro", "build.rs", "rust-analyzer"] },
+    ),
     {
       id: "editor.showHint",
       title: "Show Editor Hint",

@@ -510,6 +510,32 @@ pub struct ExceptionClassRef {
     pub display_name: String,
 }
 
+/// A Rust macro call expanded recursively by rust-analyzer.
+#[derive(Clone, Debug, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ExpandedMacro {
+    /// The macro as rust-analyzer names it, e.g. `vec!`.
+    pub name: String,
+    /// The expanded Rust source.
+    pub expansion: String,
+}
+
+/// Edits to one document and where the caret goes after them.
+#[derive(Clone, Debug, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemEdits {
+    pub edits: Vec<TextEdit>,
+    pub caret: Option<EditCaret>,
+}
+
+/// A caret inside the text an edit inserts: `offset` UTF-16 units into `edits[edit].new_text`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct EditCaret {
+    pub edit: u32,
+    pub offset: u32,
+}
+
 /// The class at a position and what can move: pull-up destinations, or the subclasses
 /// members are pushed into.
 #[derive(Clone, Debug, Serialize, Deserialize, Type)]

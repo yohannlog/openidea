@@ -1,7 +1,8 @@
 /**
- * View › Show Macro Expansion (C, C++, Objective-C): what the macro at the caret expands to, as
+ * View › Show Macro Expansion (C, C++, Objective-C, Rust): what the macro at the caret expands to, as
  * CLion shows it. clangd puts the expansion in its hover, after a `// Expands to` line of the
- * macro's code block; it is shown in a popup of its own.
+ * macro's code block; it is shown in a popup of its own. Rust macros are expanded recursively by
+ * rust-analyzer (`rustCommands.ts`).
  */
 import type { EditorView } from "@codemirror/view";
 import type { Markup } from "@/bindings";
@@ -10,6 +11,7 @@ import { requestHover } from "./hover";
 import { rangeToOffsets } from "./positions";
 import { showHint } from "./hint";
 import { caretAnchor, openPopup } from "./popupStore";
+import { showRustMacroExpansion } from "./rustCommands";
 
 const C_FAMILY = new Set(["c", "cpp", "objective-c", "objective-cpp"]);
 const FENCE = /```[\w+#-]*[^\n]*\n([\s\S]*?)```/g;
@@ -30,8 +32,9 @@ export function macroExpansion(m: Markup | null | undefined): string | null {
 
 export async function showMacroExpansion(view: EditorView) {
   const doc = docOf(view);
+  if (doc?.language === "rust") return showRustMacroExpansion(view);
   if (!doc || !C_FAMILY.has(doc.language ?? "")) {
-    showHint(view, "Macro expansion is shown in C, C++ and Objective-C files");
+    showHint(view, "Macro expansion is shown in C, C++, Objective-C and Rust files");
     return;
   }
   const pos = view.state.selection.main.head;

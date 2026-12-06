@@ -771,6 +771,128 @@ pub async fn lsp_switch_source_header(
     Ok(result?.map(|path| path.to_string_lossy().into_owned()))
 }
 
+/// Awaits one of rust-analyzer's requests, ending `request` whether it finishes or is cancelled.
+async fn rust_request<T>(
+    host: &Host,
+    request: RequestId,
+    cancel: CancellationToken,
+    run: impl std::future::Future<Output = IdeResult<T>>,
+) -> IdeResult<T> {
+    let result = tokio::select! {
+        result = run => result,
+        _ = cancel.cancelled() => Err(IdeError::cancelled()),
+    };
+    host.end_request(request);
+    result
+}
+
+/// The recursive expansion of the Rust macro call at `pos`; `None` when rust-analyzer does
+/// not serve the document. Cancel with `cancel_request(request)`.
+#[command(trust = trusted)]
+pub async fn lsp_rust_expand_macro(
+    host: &Host,
+    window: &str,
+    request: RequestId,
+    doc: DocId,
+    pos: Pos,
+) -> IdeResult<Option<ExpandedMacro>> {
+    let lsp = host.project(window)?.lsp.clone();
+    let cancel = host.begin_request(request);
+    rust_request(host, request, cancel.clone(), lsp.rust_expand_macro(doc, pos, cancel)).await
+}
+
+/// The modules declaring the Rust file or item at `pos`; `None` when rust-analyzer does not
+/// serve the document. Cancel with `cancel_request(request)`.
+#[command(trust = trusted)]
+pub async fn lsp_rust_parent_module(
+    host: &Host,
+    window: &str,
+    request: RequestId,
+    doc: DocId,
+    pos: Pos,
+) -> IdeResult<Option<Vec<Location>>> {
+    let lsp = host.project(window)?.lsp.clone();
+    let cancel = host.begin_request(request);
+    rust_request(host, request, cancel.clone(), lsp.rust_parent_module(doc, pos, cancel)).await
+}
+
+/// The `Cargo.toml` of the package owning the Rust document; `None` without rust-analyzer or
+/// a manifest. Cancel with `cancel_request(request)`.
+#[command(trust = trusted)]
+pub async fn lsp_rust_open_cargo_toml(
+    host: &Host,
+    window: &str,
+    request: RequestId,
+    doc: DocId,
+) -> IdeResult<Option<Location>> {
+    let lsp = host.project(window)?.lsp.clone();
+    let cancel = host.begin_request(request);
+    rust_request(host, request, cancel.clone(), lsp.rust_open_cargo_toml(doc, cancel)).await
+}
+
+/// The documentation page (docs.rs, doc.rust-lang.org) of the Rust item at `pos`; `None`
+/// without rust-analyzer or a page. Cancel with `cancel_request(request)`.
+#[command(trust = trusted)]
+pub async fn lsp_rust_external_docs(
+    host: &Host,
+    window: &str,
+    request: RequestId,
+    doc: DocId,
+    pos: Pos,
+) -> IdeResult<Option<String>> {
+    let lsp = host.project(window)?.lsp.clone();
+    let cancel = host.begin_request(request);
+    rust_request(host, request, cancel.clone(), lsp.rust_external_docs(doc, pos, cancel)).await
+}
+
+/// rust-analyzer's edits joining the lines of each range; `None` when it does not serve the
+/// document. Cancel with `cancel_request(request)`.
+#[command(trust = trusted)]
+pub async fn lsp_rust_join_lines(
+    host: &Host,
+    window: &str,
+    request: RequestId,
+    doc: DocId,
+    ranges: Vec<Range>,
+) -> IdeResult<Option<Vec<TextEdit>>> {
+    let lsp = host.project(window)?.lsp.clone();
+    let cancel = host.begin_request(request);
+    rust_request(host, request, cancel.clone(), lsp.rust_join_lines(doc, ranges, cancel)).await
+}
+
+/// rust-analyzer's edits moving the item at `range` up or down, with the caret's place; no
+/// edits when nothing moves there, `None` when it does not serve the document. Cancel with
+/// `cancel_request(request)`.
+#[command(trust = trusted)]
+pub async fn lsp_rust_move_item(
+    host: &Host,
+    window: &str,
+    request: RequestId,
+    doc: DocId,
+    range: Range,
+    up: bool,
+) -> IdeResult<Option<ItemEdits>> {
+    let lsp = host.project(window)?.lsp.clone();
+    let cancel = host.begin_request(request);
+    rust_request(host, request, cancel.clone(), lsp.rust_move_item(doc, range, up, cancel)).await
+}
+
+/// Asks the rust-analyzer serving the document to reload its Cargo workspace (`reload`) or to
+/// rebuild build scripts and proc macros; `false` when none serves it. Cancel with
+/// `cancel_request(request)`.
+#[command(trust = trusted)]
+pub async fn lsp_rust_workspace_command(
+    host: &Host,
+    window: &str,
+    request: RequestId,
+    doc: DocId,
+    reload: bool,
+) -> IdeResult<bool> {
+    let lsp = host.project(window)?.lsp.clone();
+    let cancel = host.begin_request(request);
+    rust_request(host, request, cancel.clone(), lsp.rust_workspace_command(doc, reload, cancel)).await
+}
+
 /// The document's Spring bean markers (injection points and bean declarations with their
 /// targets); `None` when no server attached to it provides them. Cancel with `cancel_request(request)`.
 #[command(trust = trusted)]
@@ -3836,6 +3958,13 @@ ide_command::domain!(
     lsp_spring_bean_markers,
     lsp_spring_aop_markers,
     lsp_switch_source_header,
+    lsp_rust_expand_macro,
+    lsp_rust_external_docs,
+    lsp_rust_join_lines,
+    lsp_rust_move_item,
+    lsp_rust_open_cargo_toml,
+    lsp_rust_parent_module,
+    lsp_rust_workspace_command,
     lsp_source_definition,
     lsp_open_typescript_file,
     lsp_move_to_file_targets,
